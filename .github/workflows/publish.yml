@@ -14,7 +14,7 @@ name: publish
 on:
   push:
     branches: [main]
-    paths: ["catalog.json"]
+    paths: ["catalog.json", "site/**"]
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
@@ -86,6 +86,9 @@ jobs:
       - name: Remove keys
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
+
+      - name: Landing page
+        run: cp src/site/index.html site/index.html
 
       - name: Push to pages
         working-directory: site
