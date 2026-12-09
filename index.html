@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>hobkeep signed data</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; color: #1a1a1a; }
+code { background: #f2f2f2; padding: 0 .25rem; border-radius: 3px; }
+.warn { border-left: 4px solid #c47f00; padding: .5rem 1rem; background: #fff8e6; }
+</style>
+</head>
+<body>
+<h1>hobkeep signed data</h1>
+<p>This is the <a href="https://theupdateframework.io/">TUF</a> repository that
+<a href="https://github.com/hobkeep/hobkeep">hobkeep</a> checks for model catalog updates.
+It is meant to be read by hobkeep, not by people, so there is nothing to browse.</p>
+<p class="warn"><strong>Test keys.</strong> Until the root key ceremony, this repository is signed
+with test keys, and hobkeep does not trust it yet.</p>
+<ul>
+<li><a href="metadata/1.root.json"><code>metadata/1.root.json</code></a>: the root of trust</li>
+<li><a href="metadata/timestamp.json"><code>metadata/timestamp.json</code></a>: the newest snapshot, re-signed daily</li>
+<li><code>metadata/N.snapshot.json</code>, <code>metadata/N.targets.json</code>, <code>targets/&lt;sha256&gt;.catalog.json</code>: immutable once published</li>
+</ul>
+<p>Source, workflow and history: <a href="https://github.com/hobkeep/data">github.com/hobkeep/data</a>.
+Design: <a href="https://github.com/hobkeep/hobkeep/blob/main/docs/signed-catalog.md">docs/signed-catalog.md</a>.</p>
+</body>
+</html>
