@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 10
     env:
       # hobkeep-publish from hobkeep/hobkeep, pinned to a reviewed commit.
-      HOBKEEP_COMMIT: 33470b970a05a6c9a9e7046ab7fb8fd79f2d0c37
+      HOBKEEP_COMMIT: 33470b9d69d1e3849946c9c68206f38c14b4f551
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -52,7 +52,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: stable
+          go-version: "1.27.4"
           cache: false
 
       - name: Install hobkeep-publish
