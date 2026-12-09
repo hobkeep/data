@@ -1,0 +1,97 @@
+name: publish
+
+# Signs catalog.json into the TUF repository on the `pages` branch, which
+# GitHub Pages serves at https://hobkeep.github.io/data.
+#
+# - A push to main that changes catalog.json publishes it: new target, and
+#   the next targets, snapshot and timestamp.
+# - Daily, the timestamp is re-signed (7-day expiry), so a quiet catalog
+#   does not look frozen to clients.
+#
+# The `pages` branch is written only by this workflow; its history is the
+# audit trail of everything ever signed. The root is not signed here: its
+# keys stay offline.
+on:
+  push:
+    branches: [main]
+    paths: ["catalog.json"]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: signing
+    permissions:
+      contents: write # push to the pages branch
+    timeout-minutes: 10
+    env:
+      # hobkeep-publish from hobkeep/hobkeep, pinned to a reviewed commit.
+      HOBKEEP_COMMIT: 33470b970a05a6c9a9e7046ab7fb8fd79f2d0c37
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: pages
+          path: site
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install hobkeep-publish
+        run: go install "github.com/hobkeep/hobkeep/cmd/hobkeep-publish@$HOBKEEP_COMMIT"
+
+      - name: Keys
+        env:
+          TARGETS_KEY: ${{ secrets.TUF_TARGETS_KEY }}
+          SNAPSHOT_KEY: ${{ secrets.TUF_SNAPSHOT_KEY }}
+          TIMESTAMP_KEY: ${{ secrets.TUF_TIMESTAMP_KEY }}
+        run: |
+          umask 077
+          mkdir "$RUNNER_TEMP/keys"
+          printf '%s\n' "$TARGETS_KEY" >"$RUNNER_TEMP/keys/targets.pem"
+          printf '%s\n' "$SNAPSHOT_KEY" >"$RUNNER_TEMP/keys/snapshot.pem"
+          printf '%s\n' "$TIMESTAMP_KEY" >"$RUNNER_TEMP/keys/timestamp.pem"
+
+      - name: Sign
+        run: |
+          k="$RUNNER_TEMP/keys"
+          sum=$(sha256sum src/catalog.json | cut -d' ' -f1)
+          if [ -f "site/targets/$sum.catalog.json" ]; then
+            echo "catalog $sum is already published; re-signing the timestamp"
+            hobkeep-publish refresh -dir site -timestamp-key "$k/timestamp.pem"
+          else
+            echo "publishing catalog $sum"
+            hobkeep-publish publish -dir site -catalog src/catalog.json \
+              -targets-key "$k/targets.pem" -snapshot-key "$k/snapshot.pem" -timestamp-key "$k/timestamp.pem"
+          fi
+
+      - name: Remove keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+      - name: Push to pages
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sign from ${GITHUB_SHA::12} (${GITHUB_EVENT_NAME})"
+          git push origin HEAD:pages
