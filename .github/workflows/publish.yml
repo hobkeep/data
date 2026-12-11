@@ -1,10 +1,14 @@
 name: publish
 
-# Signs catalog.json into the TUF repository on the `pages` branch, which
-# GitHub Pages serves at https://hobkeep.github.io/data.
+# Publishes into the TUF repository on the `pages` branch, which GitHub
+# Pages serves at https://hobkeep.github.io/data.
 #
-# - A push to main that changes catalog.json publishes it: new target, and
-#   the next targets, snapshot and timestamp.
+# - The targets key is offline. A maintainer signs a catalog by hand
+#   (hobkeep's docs/offline-signing.md) and merges signed/targets.json and
+#   signed/catalog.json into main. This workflow then checks them against
+#   the published root (signature, next version, expiry, catalog hash) and
+#   adds the snapshot and timestamp. It cannot publish a catalog the
+#   targets key did not sign.
 # - Daily, the timestamp is re-signed (7-day expiry), so a quiet catalog
 #   does not look frozen to clients.
 #
@@ -14,7 +18,7 @@ name: publish
 on:
   push:
     branches: [main]
-    paths: ["catalog.json", "site/**"]
+    paths: ["signed/**", "site/**"]
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
@@ -34,7 +38,7 @@ jobs:
     timeout-minutes: 10
     env:
       # hobkeep-publish from hobkeep/hobkeep, pinned to a reviewed commit.
-      HOBKEEP_COMMIT: 33470b9d69d1e3849946c9c68206f38c14b4f551
+      HOBKEEP_COMMIT: f8a26bb8011ce580fae7569ddd4c788dcce94735
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -52,7 +56,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Install hobkeep-publish
@@ -60,27 +64,28 @@ jobs:
 
       - name: Keys
         env:
-          TARGETS_KEY: ${{ secrets.TUF_TARGETS_KEY }}
           SNAPSHOT_KEY: ${{ secrets.TUF_SNAPSHOT_KEY }}
           TIMESTAMP_KEY: ${{ secrets.TUF_TIMESTAMP_KEY }}
         run: |
           umask 077
           mkdir "$RUNNER_TEMP/keys"
-          printf '%s\n' "$TARGETS_KEY" >"$RUNNER_TEMP/keys/targets.pem"
           printf '%s\n' "$SNAPSHOT_KEY" >"$RUNNER_TEMP/keys/snapshot.pem"
           printf '%s\n' "$TIMESTAMP_KEY" >"$RUNNER_TEMP/keys/timestamp.pem"
 
       - name: Sign
         run: |
           k="$RUNNER_TEMP/keys"
-          sum=$(sha256sum src/catalog.json | cut -d' ' -f1)
-          if [ -f "site/targets/$sum.catalog.json" ]; then
-            echo "catalog $sum is already published; re-signing the timestamp"
-            hobkeep-publish refresh -dir site -timestamp-key "$k/timestamp.pem"
+          published=$(ls site/metadata | sed -n 's/^\([0-9]*\)\.targets\.json$/\1/p' | sort -n | tail -1)
+          staged=0
+          if [ -f src/signed/targets.json ]; then
+            staged=$(jq -r '.signed.version' src/signed/targets.json)
+          fi
+          echo "published targets: v${published:-0}, staged: v$staged"
+          if [ "$staged" -gt "${published:-0}" ]; then
+            hobkeep-publish release -dir site -staged src/signed \
+              -snapshot-key "$k/snapshot.pem" -timestamp-key "$k/timestamp.pem"
           else
-            echo "publishing catalog $sum"
-            hobkeep-publish publish -dir site -catalog src/catalog.json \
-              -targets-key "$k/targets.pem" -snapshot-key "$k/snapshot.pem" -timestamp-key "$k/timestamp.pem"
+            hobkeep-publish refresh -dir site -timestamp-key "$k/timestamp.pem"
           fi
 
       - name: Remove keys
