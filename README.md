@@ -10,10 +10,13 @@ that hobkeep checks for updates.
 
 ## How it works
 
-- `main` holds the source, `catalog.json`. Changes go through pull
-  requests. hobkeep's strict parser checks the catalog again before
-  anything is signed.
-- The `publish` workflow signs it into a
+- `main` holds the source, `catalog.json`, and in `signed/` the catalog
+  as signed offline by the targets key, together with its
+  `targets.json`. Changes go through pull requests. hobkeep's strict parser
+  checks the catalog both when it is signed and when it is published.
+- The `publish` workflow checks the signed targets against the published
+  root (signature, next version, expiry, catalog hash), then adds the
+  snapshot and timestamp and publishes them into a
   [TUF](https://theupdateframework.io/) repository on the `pages` branch.
   GitHub Pages serves that branch at `https://hobkeep.github.io/data`,
   which is the only host hobkeep contacts for updates:
@@ -25,8 +28,11 @@ that hobkeep checks for updates.
   mirror from a quiet catalog.
 - The `pages` branch is written only by the workflow. Its history is the
   audit trail of everything signed.
-- The root keys never touch CI. The targets, snapshot and timestamp keys
-  are secrets of the `signing` environment, which only `main` can use.
+- The root and targets keys never touch CI. They are signed offline (see
+  hobkeep's
+  [docs/offline-signing.md](https://github.com/hobkeep/hobkeep/blob/main/docs/offline-signing.md)).
+  Only the snapshot and timestamp keys are online, as secrets of the
+  `signing` environment, which only `main` can use.
 
 The design, key roles and expiries are in hobkeep's
 [docs/signed-catalog.md](https://github.com/hobkeep/hobkeep/blob/main/docs/signed-catalog.md).
