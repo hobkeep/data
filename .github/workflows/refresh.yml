@@ -1,0 +1,88 @@
+name: refresh
+
+# Daily: re-signs the timestamp (7-day expiry) so a quiet catalog does not
+# look frozen to clients, and fails, so GitHub emails the maintainer, when
+# the targets expire within 21 days (approvals of the sign workflow are
+# being missed) or the root within 60 days (time for next-root; see
+# hobkeep's docs/catalog-keys.md). The timestamp is refreshed first either
+# way.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    environment: signing
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: write # push to the pages branch
+    timeout-minutes: 10
+    env:
+      # hobkeep-publish from hobkeep/hobkeep, pinned to a reviewed commit.
+      HOBKEEP_COMMIT: 9323dd3ec0bc597bcd3f3f8d37a2db45e346a1f3
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: pages
+          path: site
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Install hobkeep-publish
+        run: go install "github.com/hobkeep/hobkeep/cmd/hobkeep-publish@$HOBKEEP_COMMIT"
+
+      - name: Refresh the timestamp
+        if: hashFiles('site/metadata/timestamp.json') != ''
+        env:
+          TIMESTAMP_KEY: ${{ secrets.TUF_TIMESTAMP_KEY }}
+        run: |
+          umask 077
+          k="$RUNNER_TEMP/keys"
+          mkdir "$k"
+          trap 'rm -rf "$k"' EXIT
+          printf '%s\n' "$TIMESTAMP_KEY" >"$k/timestamp.pem"
+          hobkeep-publish refresh -dir site -timestamp-key "$k/timestamp.pem"
+
+      - name: Landing page
+        run: cp src/site/index.html site/index.html
+
+      - name: Push to pages
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh from ${GITHUB_SHA::12} (${GITHUB_EVENT_NAME})"
+          git push origin HEAD:pages
+
+      - name: Check expiries
+        working-directory: site/metadata
+        run: |
+          days() { echo $(( ($(date -d "$(jq -r .signed.expires "$1")" +%s) - $(date +%s)) / 86400 )); }
+          fail=0
+          root=$(ls | sed -n 's/^\([0-9]*\)\.root\.json$/\1/p' | sort -n | tail -1)
+          if [ -n "$root" ] && [ "$(days "$root.root.json")" -lt 60 ]; then
+            echo "::error::Root version $root expires in $(days "$root.root.json") days. Renew it with next-root (docs/catalog-keys.md)."
+            fail=1
+          fi
+          t=$(ls | sed -n 's/^\([0-9]*\)\.targets\.json$/\1/p' | sort -n | tail -1)
+          if [ -n "$t" ] && [ "$(days "$t.targets.json")" -lt 21 ]; then
+            echo "::error::The targets expire in $(days "$t.targets.json") days. Run the sign workflow and approve it."
+            fail=1
+          fi
+          exit $fail
