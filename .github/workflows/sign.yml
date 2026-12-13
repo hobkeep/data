@@ -35,7 +35,7 @@ permissions: {}
 
 env:
   # hobkeep-publish from hobkeep/hobkeep, pinned to a reviewed commit.
-  HOBKEEP_COMMIT: 9323dd3ec0bc597bcd3f3f8d37a2db45e346a1f3
+  HOBKEEP_COMMIT: 1f40e980a14175aa1102b3ed56e7ffeb721d9a86
   RESET: ${{ github.event_name == 'workflow_dispatch' && inputs.reset }}
 
 jobs:

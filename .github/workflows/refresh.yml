@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 10
     env:
       # hobkeep-publish from hobkeep/hobkeep, pinned to a reviewed commit.
-      HOBKEEP_COMMIT: 9323dd3ec0bc597bcd3f3f8d37a2db45e346a1f3
+      HOBKEEP_COMMIT: 1f40e980a14175aa1102b3ed56e7ffeb721d9a86
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
